@@ -1,0 +1,18 @@
+node_modules
+dist
+dist-ssr
+*.local
+*.log
+coverage
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+
+# Real sample files: reference only, never commit (parishioner names, copyrighted songs)
+tests/fixtures/local/
+*.pptx
+*.pdf
+!tests/fixtures/synthetic/**
+playwright-report
+test-results

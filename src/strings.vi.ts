@@ -1,0 +1,63 @@
+/** Every piece of UI text, in Vietnamese. Components never hard-code text. */
+export const vi = {
+  siteName: 'Trung tâm Thánh Mẫu La Vang',
+  siteSub1: 'Cộng đoàn Thánh Tôma Thiện',
+  siteSub2: 'Saint Thomas Thien Catholic Community',
+  logoAlt: 'Logo Trung tâm Thánh Mẫu La Vang',
+  footer: 'Công cụ nội bộ — file của bạn chỉ được xử lý trên máy này.',
+  appTitle: 'Thay bài hát trong slide',
+  appIntro:
+    'Công cụ để thay đổi bài hát từ file powerpoint có sẵn cho thánh lễ của ca đoàn Tình Mẹ.',
+
+  step1: '1. Tải file slide (.pptx)',
+  deckDrop: 'Kéo thả file .pptx vào đây, hoặc',
+  pickFile: 'chọn file',
+  deckLoaded: (name: string, slides: number) => `${name} — ${slides} slide`,
+  deckChange: 'Đổi file khác',
+  notPptx: 'File này không phải PowerPoint (.pptx). Vui lòng chọn file .pptx.',
+  deckBroken: 'Không đọc được file PowerPoint này. File có thể bị hỏng.',
+  reading: 'Đang đọc…',
+
+  step2: '2. Kiểm tra các bài hát tìm thấy',
+  sectionsHelp:
+    'Mỗi tuần tất cả các bài đều được thay. Nếu app tìm sai, bạn sửa slide bắt đầu / kết thúc cho đúng.',
+  noSections:
+    'Không tìm thấy bài hát nào trong file. Vui lòng nhập slide bắt đầu và kết thúc của từng bài.',
+  sectionLabel: (n: number) => `Bài ${n}`,
+  sectionOld: (title: string) => (title ? `Bài cũ: ${title}` : 'Bài cũ: (không rõ tên)'),
+  from: 'Từ slide',
+  to: 'đến slide',
+  addSection: '+ Thêm bài',
+  removeSection: 'Xoá',
+  rangeInvalid: (n: number, max: number) => `Bài ${n}: slide phải nằm trong khoảng 1–${max} và bắt đầu ≤ kết thúc.`,
+  rangeOverlap: (a: number, b: number) => `Bài ${a} và bài ${b} bị trùng slide.`,
+
+  step3: '3. Tải bản nhạc PDF cho từng bài',
+  pdfMultiDrop: 'Kéo thả tất cả file PDF vào đây cùng lúc (file tên bắt đầu bằng số 1, 2, … vào đúng bài), hoặc',
+  pdfDrop: 'Kéo thả file PDF vào đây, hoặc',
+  notPdf: 'File này không phải PDF.',
+  pdfNoText: 'File PDF này không có chữ — vui lòng gõ lời bài hát vào bên dưới',
+  pdfBroken: 'Không đọc được file PDF này. Vui lòng gõ lời bài hát vào bên dưới.',
+  pdfReplace: 'Đổi PDF',
+  checkLyrics: 'Kiểm tra và sửa lời bên dưới trước khi thay.',
+
+  songTitle: 'Tên bài',
+  songAuthor: 'Tác giả',
+  verse: (n: number) => `Lời ${n}`,
+  chorus: 'Điệp khúc (ĐK)',
+  kindVerse: 'Lời',
+  kindChorus: 'ĐK',
+  addVerse: '+ Thêm lời',
+  addChorus: '+ Thêm ĐK',
+  removePart: 'Xoá đoạn này',
+  moveUp: 'Lên',
+  moveDown: 'Xuống',
+
+  step4: '4. Thay thế và tải về',
+  replace: 'Thay thế',
+  replacing: 'Đang thay…',
+  replaceNeeds: 'Cần có file slide, và mỗi bài phải có tên và ít nhất một đoạn lời.',
+  replaceDone: (name: string) => `Xong! Đã tải về ${name}.`,
+  replaceFailed: (detail: string) => `Không thay được: ${detail}`,
+  downloadAgain: 'Tải lại',
+} as const
