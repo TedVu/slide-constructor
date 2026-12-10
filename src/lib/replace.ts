@@ -61,7 +61,7 @@ async function planSlides(zip: JSZip, templates: Templates, song: Song): Promise
     )
     if (tail.length === 0) continue
     // The rest continues on slides of the same kind, measured on that template.
-    const rest = splitToFit(tail.join(' '), await measureBody(zip, kindTemplate.path))
+    const rest = splitToFit(tail.join('\n'), await measureBody(zip, kindTemplate.path))
     for (const text of rest) out.push({ template: kindTemplate, text })
   }
   return out
@@ -91,7 +91,7 @@ export async function replaceSongs(deckBytes: Uint8Array | ArrayBuffer, replacem
     for (const slide of plan) {
       created.push(
         await cloneSlide(zip, slide.template.path, (xml) => {
-          let out = setBodyText(xml, slide.text, { align: 'left' })
+          let out = setBodyText(xml, slide.text, { align: 'ctr', redLabel: true })
           if (slide.title) out = setTitle(out, slide.title.title, slide.title.author)
           else if (slide.template === templates.title) out = stripTitle(out)
           return out

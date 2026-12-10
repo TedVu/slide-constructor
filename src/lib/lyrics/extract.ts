@@ -1,7 +1,7 @@
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { TextItem } from 'pdfjs-dist/types/src/display/api'
 import type { PdfItem } from './types'
-import { decodeVni, looksLikeVni, normalizeVi } from './vni'
+import { decodeViscii, decodeVni, looksLikeViscii, looksLikeVni, normalizeVi } from './vni'
 
 /** Gap in points between pages, so items from different pages never share a row. */
 const PAGE_OFFSET = 10_000
@@ -43,5 +43,13 @@ export async function extractItems(data: Uint8Array): Promise<PdfItem[]> {
   }
 
   const isVni = looksLikeVni(raw.map((i) => i.str).join(' '))
-  return raw.map((i) => ({ ...i, str: normalizeVi(isVni ? decodeVni(i.str) : i.str) }))
+  // A document can mix encodings: VNI lyrics with the composer credit in a VISCII font.
+  const visciiFonts = new Set(
+    [...new Set(raw.map((i) => i.font))].filter((font) =>
+      looksLikeViscii(raw.filter((i) => i.font === font).map((i) => i.str).join(' ')),
+    ),
+  )
+  const decode = (i: PdfItem): string =>
+    visciiFonts.has(i.font) ? decodeViscii(i.str) : isVni ? decodeVni(i.str) : i.str
+  return raw.map((i) => ({ ...i, str: normalizeVi(decode(i)) }))
 }

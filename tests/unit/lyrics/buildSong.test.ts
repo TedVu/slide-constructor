@@ -84,7 +84,7 @@ describe('buildSong (synthetic)', () => {
     expect(texts(song)).toEqual(['1: Một hai:', '2: Ba bốn:', 'ĐK: Điệp khúc tiếp theo.'])
   })
 
-  it('keeps the chorus first when the song starts with ĐK, and drops an italic harmony line', () => {
+  it('keeps the chorus first when the song starts with ĐK, and writes an italic echo line in parentheses', () => {
     const song = buildSong([
       ...header,
       ...rows([
@@ -94,7 +94,20 @@ describe('buildSong (synthetic)', () => {
         [685, '2.@50 Đây@70 tương@120', true],
       ]),
     ])
-    expect(texts(song)).toEqual(['ĐK: Chúa ơi miến', '1: Đây thân', '2: Đây tương'])
+    expect(texts(song)).toEqual(['ĐK: Chúa ơi miến (gieo vào lòng)', '1: Đây thân', '2: Đây tương'])
+  })
+
+  it('places an echo spread over two lines of music where it is printed', () => {
+    const song = buildSong([
+      ...header,
+      ...rows([
+        [760, 'ĐK.@50 thân@70 lúa@120 miến@200'],
+        [745, 'Gieo@300 vào@330 lòng@360', true],
+        [700, 'gieo@70 vào@100 lòng@130 đời@160'],
+        [685, 'đời@40', true],
+      ]),
+    ])
+    expect(texts(song)).toEqual(['ĐK: thân lúa miến (gieo vào lòng đời) gieo vào lòng đời'])
   })
 
   it('sings a two-row chorus as two passes (1st/2nd ending) and drops "..."', () => {
@@ -120,6 +133,66 @@ describe('buildSong (synthetic)', () => {
   it('attaches punctuation-only items to the previous word', () => {
     const song = buildSong([...header, ...rows([[700, '1.@50 Một@70 ,@95 hai@120 !@140']])])
     expect(texts(song)).toEqual(['1: Một, hai!'])
+  })
+
+  it('recognises a lowercase `Đk:` chorus marker mid-row', () => {
+    const song = buildSong([
+      ...header,
+      ...rows([
+        [700, '1.@50 Một@70'],
+        [685, '2.@50 Hai@70 Đk:@150 Hãy@180'],
+        [600, 'đến@70 hỡi.@120'],
+      ]),
+    ])
+    expect(texts(song)).toEqual(['1: Một', '2: Hai', 'ĐK: Hãy đến hỡi.'])
+  })
+
+  it('drops a metronome mark printed in the lyric font (`♩= 65 -`)', () => {
+    const song = buildSong([...header, ...rows([[760, '=_65_-@90'], [700, '1.@50 Một@70'], [685, '2.@50 Hai@70']])])
+    expect(texts(song)).toEqual(['1: Một', '2: Hai'])
+  })
+
+  it('drops the coda (`....Trời. (Guitare.....)`) after the last system', () => {
+    const song = buildSong([
+      ...header,
+      ...rows([
+        [700, '1.@50 Một@70'],
+        [685, '2.@50 Hai@70'],
+        [600, '....Trời.@70 (Guitare.....)@150'],
+      ]),
+    ])
+    expect(texts(song)).toEqual(['1: Một', '2: Hai'])
+  })
+
+  it('reads unnumbered stacked rows after a leading ĐK as verses, from where the stacking starts', () => {
+    const song = buildSong([
+      ...header,
+      ...rows([
+        [700, 'ĐK.@50 Vui@80 lên_!@110 Trời.@150 Nào@200 ta@240'],
+        [685, 'Nào@200 ta@240'],
+        [670, 'Nào@200 ta@240'],
+        [600, 'đến@70 một.@120'],
+        [585, 'đến@70 hai.@120'],
+        [570, 'đến@70 ba.@120'],
+      ]),
+    ])
+    expect(texts(song)).toEqual([
+      'ĐK: Vui lên! Trời.',
+      '1: Nào ta đến một.',
+      '2: Nào ta đến hai.',
+      '3: Nào ta đến ba.',
+    ])
+  })
+
+  it('joins syllables split by hyphens (`Ma ri - - a`, `Fa - ti - ma`)', () => {
+    const song = buildSong([
+      ...header,
+      ...rows([
+        [700, 'ĐK:_Mẹ@50 Ma_ri@90 -@120'],
+        [600, '-_a!@50 Mẹ@100 Fa@130 -@150 ti@160 -@180 ma!@190'],
+      ]),
+    ])
+    expect(texts(song)).toEqual(['ĐK: Mẹ Ma-ri-a! Mẹ Fa-ti-ma!'])
   })
 })
 

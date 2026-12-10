@@ -1,12 +1,20 @@
 import { groupRows, groupSystems, type Row, type System } from './rows'
+import { TEMPO } from './classify'
+import { isAlwaysCapital } from './format'
 import type { ClassifiedItem, Song, SongSection } from './types'
 
-type Item = ClassifiedItem
+/** `echo`: a word of an echo line, written in parentheses. */
+type Item = ClassifiedItem & { echo?: boolean }
+
+const lowerFirst = (word: string): string => word.replace(/\p{L}/u, (c) => c.toLocaleLowerCase('vi'))
 
 const VERSE_MARKER = /^(\d+)\.(\s+|$)/
-const CHORUS_MARKER = /^ĐK\s*[.:]?\s*/
+/** `ĐK`, `ĐK.`, `ĐK:` and the lowercase `Đk:` some editors print. */
+const CHORUS_MARKER = /^[ĐÐ][Kk](?=[\s.:]|$)\s*[.:]?\s*/u
 const ELLIPSIS = /\s*(\.{3}|…)\s*$/
 const PUNCTUATION_ONLY = /^[,.!?:;]+$/
+/** A coda line starts with dots: `....Trời. (Guitare.....)` repeats the end of the song. */
+const CODA = /^\s*(\.{2,}|…)/
 
 /**
  * Rebuild a song's lyrics from classified PDF items.
@@ -18,9 +26,11 @@ const PUNCTUATION_ONLY = /^[,.!?:;]+$/
  * harmony line and is dropped.
  */
 export function buildSong(items: ClassifiedItem[]): Song {
-  const lyrics = items.filter((i) => i.kind === 'lyric')
+  const lyrics = items.filter((i) => i.kind === 'lyric' && !TEMPO.test(i.str))
   const fontSize = lyrics[0]?.size ?? 12
-  const systems = groupSystems(groupRows(lyrics), fontSize)
+  const rows = groupRows(lyrics).filter((row) => !CODA.test(row.items[0]?.str ?? ''))
+  const systems = groupSystems(rows, fontSize)
+  const numbered = lyrics.some((i) => VERSE_MARKER.test(i.str.trim()))
   const verseCount = countVerses(lyrics, systems)
 
   const verses: Item[][] = Array.from({ length: verseCount }, () => [])
@@ -28,11 +38,29 @@ export function buildSong(items: ClassifiedItem[]): Song {
   let inChorus = false
   let chorusFirst: boolean | undefined
 
+  /**
+   * Add a chorus part. A song that opens with ĐK and has no verse numbers prints its verses
+   * stacked after the chorus (`Vui Lên`): where several rows start, the chorus ends and the
+   * verses begin. Returns false once the verses have begun.
+   */
+  const addChorus = (system: System<Item>): boolean => {
+    const stackX = chorusFirst && !numbered ? stackStart(system) : undefined
+    if (stackX === undefined) {
+      chorusSystems.push(system)
+      return true
+    }
+    const [top, ...lower] = system
+    const head = clip(top ? [top] : [], (i) => i.x < stackX)
+    if (head.length > 0) chorusSystems.push(head)
+    addVerseSystem(clip(top ? [top] : [], (i) => i.x >= stackX).concat(lower), verses)
+    return false
+  }
+
   for (const system of systems) {
     if (inChorus && hasVerseMarker(system)) inChorus = false
 
     if (inChorus) {
-      chorusSystems.push(system)
+      inChorus = addChorus(system)
       continue
     }
 
@@ -50,8 +78,7 @@ export function buildSong(items: ClassifiedItem[]): Song {
       addVerseSystem(before, verses)
     }
     chorusFirst ??= true
-    chorusSystems.push(after)
-    inChorus = true
+    inChorus = addChorus(after)
   }
 
   const verseSections: SongSection[] = verses
@@ -94,6 +121,13 @@ function findChorusMarker(system: System<Item>): Item | undefined {
   return undefined
 }
 
+/** Where stacked rows start in a system (the left of its lower non-italic rows), if it has any. */
+function stackStart(system: System<Item>): number | undefined {
+  const lower = system.slice(1).filter((row) => !isItalic(row))
+  if (lower.length === 0) return undefined
+  return Math.min(...lower.map((row) => row.items[0]?.x ?? Infinity))
+}
+
 /** Keep only the items matching `keep`; drop rows that end up empty. */
 function clip(system: System<Item>, keep: (i: Item) => boolean): System<Item> {
   return system
@@ -128,7 +162,7 @@ function addVerseSystem(system: System<Item>, verses: Item[][]): void {
 }
 
 function chorusTokens(systems: Array<System<Item>>): Item[] {
-  const cleaned = systems.map(dropHarmony)
+  const cleaned = systems.map(mergeEcho)
   const passes = Math.max(1, ...cleaned.map((s) => s.length))
   if (passes === 1) return cleaned.flatMap((s) => s.flatMap((row) => row.items))
 
@@ -147,10 +181,19 @@ function chorusTokens(systems: Array<System<Item>>): Item[] {
   return tokens
 }
 
-/** Drop italic rows under a non-italic first row: a second voice, not a second pass. */
-function dropHarmony(system: System<Item>): System<Item> {
-  const mainItalic = isItalic(system[0])
-  return system.filter((row, i) => i === 0 || mainItalic || !isItalic(row))
+/**
+ * Italic rows under a non-italic first row are an echo sung by another voice, not a second
+ * pass. Their words go into the first row at their place (by x), marked so they are written
+ * in parentheses: `thân lúa miến (gieo vào lòng đời) gieo vào lòng đời`.
+ */
+function mergeEcho(system: System<Item>): System<Item> {
+  const [main, ...rest] = system
+  if (!main || isItalic(main)) return system
+  const echo = rest.filter(isItalic)
+  if (echo.length === 0) return system
+  const echoItems: Item[] = echo.flatMap((row) => row.items.map((i) => ({ ...i, echo: true })))
+  const merged: Row<Item> = { y: main.y, items: [...main.items, ...echoItems].sort((a, b) => a.x - b.x) }
+  return [merged, ...rest.filter((row) => !isItalic(row))]
 }
 
 function isItalic(row: Row<Item> | undefined): boolean {
@@ -160,7 +203,13 @@ function isItalic(row: Row<Item> | undefined): boolean {
 /** Clean markers, ellipses and underscores; join words; attach punctuation to the word before. */
 function joinTokens(items: Item[]): string {
   const words: string[] = []
+  let inEcho = false
+  const closeEcho = (): void => {
+    if (inEcho && words.length > 0) words[words.length - 1] += ')'
+    inEcho = false
+  }
   for (const item of items) {
+    if (!item.echo) closeEcho()
     const word = item.str
       .trim()
       .replace(CHORUS_MARKER, '')
@@ -170,7 +219,28 @@ function joinTokens(items: Item[]): string {
       .trim()
     if (word === '' || /^\d+\.$/.test(word)) continue
     if (PUNCTUATION_ONLY.test(word) && words.length > 0) words[words.length - 1] += word
-    else words.push(word)
+    else if (item.echo && !inEcho) {
+      inEcho = true
+      words.push(`(${isAlwaysCapital(word) ? word : lowerFirst(word)}`)
+    } else words.push(word)
   }
-  return words.join(' ').replace(/\s+/g, ' ').trim()
+  closeEcho()
+  return joinSyllables(
+    words
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .replace(/\s+([!?,;:])/g, '$1') // `lên !` → `lên!`
+      .trim(),
+  )
+}
+
+/**
+ * Sheet music splits a foreign name into hyphenated syllables: `Fa - ti - ma`, `Ma ri - - a`.
+ * Join them (`Fa-ti-ma`, `Ma-ri-a`), including a capitalised first syllable printed without its
+ * hyphen.
+ */
+function joinSyllables(text: string): string {
+  return text
+    .replace(/(\p{L})\s*(?:-\s*)+(?=\p{L})/gu, '$1-')
+    .replace(/(^|\s)(\p{Lu}\p{Ll}*) (\p{Ll}+(?:-\p{L}+)+)/gu, '$1$2-$3')
 }

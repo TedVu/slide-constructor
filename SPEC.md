@@ -50,7 +50,8 @@ The chorus is repeated after every verse. If the song starts with the chorus, th
   so the lyrics have to be rebuilt from positions, not from text order.
 - Irregular cases in the samples: the chorus starts partway through a verse-2 row (song 3); the
   chorus has two rows played in sequence for 1st/2nd endings (song 4, rows are *not* parallel
-  verses); an italic harmony line (`Gieo vào lòng đời`, song 2); verse rows of different
+  verses); an italic echo line (`Gieo vào lòng đời`, song 2), written in parentheses where it
+  is printed; verse rows of different
   lengths (song 1); the chorus printed first (song 2).
 
 Automatic extraction will get most songs right but won't be perfect. **The user reviewing and
@@ -106,14 +107,21 @@ of the text boxes, the font, colour, size, background and spacing all come along
 
 - If the old song has no verse slide or no chorus slide, the other kind of slide is used as the
   template, with its formatting unchanged.
-- When text is replaced, the paragraph keeps its `<a:pPr>`. All the text goes into **one run**
-  that copies the **first run's `<a:rPr>`** (size, colour, any font). The `lang` is set to
-  `vi-VN` and leftover attributes such as `err="1"` are removed.
-- The app never adds a font, size or colour that wasn't already in the old slide.
-  **One exception, chosen by the user on 2026-12-04:** lyric paragraphs on new song slides are
-  left-aligned (`algn="l"`). The deck's layout justifies body text, which opened wide gaps
-  between words on lines with long words. The new slide
-  keeps the old slide's layout and master.
+- When text is replaced, the section goes into **one paragraph** that keeps its `<a:pPr>`.
+  Each line of the lyrics is a run copying the old text run's `<a:rPr>` (size, colour, any
+  font), and lines are separated by `<a:br>`. Other paragraphs, empty ones included, are
+  removed. The `lang` is set to `vi-VN` and leftover attributes such as `err="1"` are removed.
+- The app never adds a font or size that wasn't already in the old slide. **Exceptions, from
+  the final deck the user approved on 2026-12-06** (`CHUA_NHAT_TUAN_2_MUA_VONG_B_THAY_4_BAI_HAT_V2`):
+  lyric paragraphs are **centred** (`algn="ctr"`, replacing the left alignment chosen on
+  2026-12-04), and the label (`1.`, `ĐK:`) is its own run in **red `FF0000`** (or in the old
+  slide's own label colour, if it had one). The new slide keeps the old slide's layout and
+  master.
+- **Lyric text** is tidied when it is read from the PDF (the user can still edit it): one
+  sentence per line (a line ends at `.` or `?`, not at `!`); a missing period is added before a
+  capitalised word that starts a new sentence (`cho phẳng Vì này` → `cho phẳng.` / `Vì này`),
+  except words that are always capitalised (Chúa, Mẹ, Ngài, …); the letter after `.`, `!`, `?`
+  is capitalised; the section ends with `.` instead of `:` or nothing.
 - The title is written in uppercase like the deck (`HÃY DỌN ĐƯỜNG –LM. MI TRẦM`). Vietnamese
   is uppercased with `toLocaleUpperCase('vi')`, so the tone marks are kept.
   Trailing punctuation is dropped from the author (`Mi Trầm.` → `MI TRẦM`); inner periods such
@@ -122,8 +130,13 @@ of the text boxes, the font, colour, size, background and spacing all come along
   its own, so a label is never doubled.
 - Verse order follows the numbers printed in the PDF (decided 2026-12-04).
 - **Long text:** if a section doesn't fit in the text box at the template's size, it continues
-  onto another slide of the same kind, split at the end of a sentence or line. The text is
-  never shrunk and never cut off. The continuation slide has no label of its own.
+  onto another slide of the same kind, split between lines (then at the end of a sentence,
+  then a comma), with the lines balanced between the slides. The text is never shrunk and never
+  cut off. The continuation slide has no label of its own.
+  The fit is measured with the real character widths of bold Verdana and the deck's character
+  spacing (-1.7pt), on the whole placeholder height (the text is centred vertically). This
+  matches PowerPoint's own line count on 44 of 47 sample slides and is never below it
+  (checked in PowerPoint on 2026-12-06).
 - Every slide outside the replaced ranges, the separators included, stays byte-identical and in
   the same order.
 - The file downloads as `<original-name>-updated.pptx` and opens with no repair prompt in

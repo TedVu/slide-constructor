@@ -7,6 +7,12 @@ const letterCount = (s: string): number => (s.match(/\p{Script=Latin}/gu) ?? [])
 
 const fontKey = (i: PdfItem): string => `${i.font}|${i.size}`
 
+/** Metronome mark in the lyric font: `♩= 65 - Chân thành` reads `= 65 -`. Not a lyric. */
+export const TEMPO = /^\s*=\s*\d/
+
+/** A credit label with no name after it: `Nhạc & Lời`, `Lời:`, `Thơ`. */
+const CREDIT_LABEL = /^(?:nhạc|lời|thơ|ý thơ)(?:\s*(?:&|và|-)\s*(?:nhạc|lời|thơ))?\s*:?$/iu
+
 /** A title may be drawn a few times over (fake bold); anything used more often is not a header. */
 const MAX_HEADER_FONT_USES = 5
 
@@ -43,11 +49,24 @@ export function classifyItems(items: PdfItem[]): ClassifiedItem[] {
   const isTitle = (i: PdfItem): boolean =>
     title !== undefined && i.str === title.str && fontKey(i) === fontKey(title)
 
-  const topLyricY = Math.max(...items.filter((i) => fontKey(i) === lyricKey).map((i) => i.y))
+  const topLyricY = Math.max(
+    ...items.filter((i) => fontKey(i) === lyricKey && !TEMPO.test(i.str)).map((i) => i.y),
+  )
   const author = nonLyric
-    .filter((i) => !isTitle(i) && !CHORD.test(i.str.trim()) && i.y > topLyricY)
+    .filter(
+      (i) =>
+        !isTitle(i) &&
+        !CHORD.test(i.str.trim()) &&
+        i.y > topLyricY &&
+        // Scripture references (`Is. 45: 8...`) and dates (`13.11.2011`) are not authors,
+        // and neither is the `Nhạc & Lời` label printed above the name.
+        !/\d/.test(i.str) &&
+        !CREDIT_LABEL.test(i.str.trim()),
+    )
     .reduce<PdfItem | undefined>(
-      (best, i) => (!best || i.size > best.size || (i.size === best.size && i.y > best.y) ? i : best),
+      // The composer is printed top right: the tempo (`Chân thành`) and scripture sit further left.
+      (best, i) =>
+        !best || i.size > best.size || (i.size === best.size && i.x + i.width > best.x + best.width) ? i : best,
       undefined,
     )
 

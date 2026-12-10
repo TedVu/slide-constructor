@@ -3,7 +3,7 @@ import { readText } from '../../../src/lib/pptx/package'
 import { readDeck } from '../../../src/lib/pptx/readDeck'
 import { setBodyText, setTitle } from '../../../src/lib/pptx/text'
 import { fixturesPresent, readLocal } from '../../helpers/fixtures'
-import { styleSkeleton } from '../../helpers/styleSkeleton'
+import { lyricSkeleton } from '../../helpers/styleSkeleton'
 
 const NS =
   'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
@@ -37,32 +37,53 @@ describe('setBodyText', () => {
     )
   })
 
-  it('keeps pPr, drops other text paragraphs, keeps the empty spacing paragraph', () => {
+  it('keeps pPr and endParaRPr of the template paragraph and drops every other paragraph', () => {
     const body = out.split('<p:ph idx="1"/>')[1] ?? ''
-    expect(body.match(/<a:p>/g)).toHaveLength(2)
+    expect(body.match(/<a:p>/g)).toHaveLength(1)
     expect(body).toContain('<a:pPr><a:spcBef><a:spcPts val="0"/></a:spcBef></a:pPr><a:r>')
-    expect(body).toContain('<a:endParaRPr lang="vi-VN" sz="3200"/></a:p>')
     expect(body).not.toContain('more')
+    expect(body).not.toContain('sz="3200"') // the empty spacing paragraph is gone
   })
 
   it('leaves the title alone', () => {
     expect(out).toContain('<a:t>TRONG RỪNG SÂU </a:t>')
   })
 
-  it('can left-align the lyric paragraphs, adding pPr when missing', () => {
-    const left = setBodyText(TEMPLATE, 'một\nhai', { align: 'left' })
-    const body = left.split('<p:ph idx="1"/>')[1] ?? ''
-    expect(body.match(/<a:pPr algn="l">/g)).toHaveLength(2)
-    expect(body).toContain('<a:pPr algn="l"><a:spcBef>')
+  it('centres the lyrics, adding pPr when missing', () => {
+    const body = setBodyText(TEMPLATE, 'một\nhai', { align: 'ctr' }).split('<p:ph idx="1"/>')[1] ?? ''
+    expect(body).toContain('<a:pPr algn="ctr"><a:spcBef>')
     const bare = TEMPLATE.replace(/<a:pPr><a:spcBef><a:spcPts val="0"\/><\/a:spcBef><\/a:pPr><a:r>/, '<a:r>')
-    expect(setBodyText(bare, 'x', { align: 'left' })).toMatch(/<a:p><a:pPr algn="l"\/><a:r>/)
-    // the empty spacing paragraph is untouched
-    expect(body).toContain('<a:p><a:pPr><a:spcBef><a:spcPts val="0"/></a:spcBef></a:pPr><a:endParaRPr')
+    expect(setBodyText(bare, 'x', { align: 'ctr' })).toMatch(/<a:p><a:pPr algn="ctr"\/><a:r>/)
   })
 
-  it('turns lines into paragraphs with the same formatting', () => {
-    const two = setBodyText(TEMPLATE, 'một\nhai')
-    expect(bodyRuns(two).map((r) => /<a:t>(.*)<\/a:t>/.exec(r)?.[1])).toEqual(['một', 'hai'])
+  it('turns lines into <a:br> breaks inside one paragraph, with the text style', () => {
+    const xml = setBodyText(TEMPLATE, 'một\nhai')
+    const body = xml.split('<p:ph idx="1"/>')[1] ?? ''
+    expect(bodyRuns(xml).map((r) => /<a:t>(.*)<\/a:t>/.exec(r)?.[1])).toEqual(['một', 'hai'])
+    expect(body.match(/<a:p>/g)).toHaveLength(1)
+    expect(body).toContain(`<a:t>một</a:t></a:r><a:br><a:rPr lang="vi-VN" sz="3600" dirty="0"><a:solidFill><a:srgbClr val="002060"/></a:solidFill></a:rPr></a:br><a:r>`)
+  })
+
+  it('writes the label (1., ĐK:) as its own red run', () => {
+    const texts = (xml: string) => bodyRuns(xml).map((r) => [/val="(\w+)"/.exec(r)?.[1], /<a:t>(.*)<\/a:t>/.exec(r)?.[1]])
+    expect(texts(setBodyText(TEMPLATE, '1. Lời một\nLời hai', { redLabel: true }))).toEqual([
+      ['FF0000', '1.'],
+      ['002060', ' Lời một'],
+      ['002060', 'Lời hai'],
+    ])
+    expect(texts(setBodyText(TEMPLATE, 'ĐK: Điệp khúc', { redLabel: true }))[0]).toEqual(['FF0000', 'ĐK:'])
+    // a continuation slide has no label
+    expect(texts(setBodyText(TEMPLATE, 'tiếp theo', { redLabel: true }))).toEqual([['002060', 'tiếp theo']])
+  })
+
+  it("keeps the old slide's own label colour when it had one", () => {
+    const red = (sz: number) => `<a:rPr lang="vi-VN" sz="${sz}"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:rPr>`
+    const blue = (sz: number) => `<a:rPr lang="vi-VN" sz="${sz}"><a:solidFill><a:srgbClr val="003366"/></a:solidFill></a:rPr>`
+    const tpl = slide('<a:p/>', `<a:p><a:r>${red(3996)}<a:t>ĐK. </a:t></a:r><a:r>${blue(3996)}<a:t>Chúa ơi</a:t></a:r></a:p>`)
+    const runsOut = bodyRuns(setBodyText(tpl, '2. Đây tương lai', { redLabel: true }))
+    expect(runsOut[0]).toContain('C00000')
+    expect(runsOut[0]).toContain('<a:t>2.</a:t>')
+    expect(runsOut[1]).toContain('003366')
   })
 })
 
@@ -77,13 +98,13 @@ describe('setTitle', () => {
     expect(title).toContain('<a:endParaRPr lang="en-AU" sz="3200"/>')
   })
 
-  it('follows the template spacing around the dash and its author run', () => {
+  it('always writes `TITLE –AUTHOR`, using the author run that holds the dash', () => {
     const tpl = slide(
       `<a:p><a:r>${rPr(3200)}<a:t>MAU </a:t></a:r><a:r>${rPr(3200, ' err="1"')}<a:t>MAU</a:t></a:r><a:r>${rPr(2000)}<a:t>–ANH TUẤN</a:t></a:r></a:p>`,
       '<a:p/>',
     )
     const out = setTitle(tpl, 'Nguồn cậy trông', 'Thái Nguyên')
-    expect(out).toContain('<a:t>NGUỒN CẬY TRÔNG</a:t>')
+    expect(out).toContain('<a:t>NGUỒN CẬY TRÔNG </a:t>')
     expect(out).toContain('<a:t>–THÁI NGUYÊN</a:t>')
     expect(out.match(/<a:r>/g)).toHaveLength(2)
   })
@@ -93,6 +114,25 @@ describe('setTitle', () => {
     expect(out).toContain('<a:t>–LM. MI TRẦM</a:t>')
   })
 
+  it("keeps the song's own casing when the old title was not uppercase (week 3 deck)", () => {
+    const tpl = slide(
+      `<a:p><a:r>${rPr(3200)}<a:t>Vui lên sion</a:t></a:r><a:r>${rPr(2000)}<a:t>–LM. Thành tâm</a:t></a:r></a:p>`,
+      '<a:p/>',
+    )
+    const out = setTitle(tpl, 'Trời Cao Hỡi!', 'Lm. Thành Tâm')
+    expect(out).toContain('<a:t>Trời Cao Hỡi! </a:t>')
+    expect(out).toContain('<a:t>–Lm. Thành Tâm</a:t>')
+  })
+
+  it('writes only the title when the old title had no author run, so it stays on one line', () => {
+    // A 32pt author made `CUNG CHÚC TRINH VƯƠNG –LM. HOÀI ĐỨC` wrap onto the lyrics (2026-12-11).
+    const tpl = slide(`<a:p><a:r>${rPr(3200)}<a:t>Trông đợi</a:t></a:r></a:p>`, '<a:p/>')
+    const out = setTitle(tpl, 'Cung Chúc Trinh Vương', 'Lm. Hoài Đức')
+    expect(out.split('<p:ph idx="1"/>')[0]?.match(/<a:r>/g)).toHaveLength(1)
+    expect(out).toContain('<a:t>Cung Chúc Trinh Vương</a:t>')
+    expect(out).not.toContain('Hoài')
+  })
+
   it('writes only the title when there is no author', () => {
     const out = setTitle(TEMPLATE, 'Bài ca', '')
     expect(out.split('<p:ph idx="1"/>')[0]?.match(/<a:r>/g)).toHaveLength(1)
@@ -100,13 +140,13 @@ describe('setTitle', () => {
   })
 })
 
-describe.skipIf(!fixturesPresent)('style is unchanged on the sample deck slides', () => {
+describe.skipIf(!fixturesPresent)('style is unchanged on the sample deck slides (apart from the deliberate changes)', () => {
   it.each([14, 15, 16, 38, 39, 57, 58, 65, 66])('slide %i', async (n) => {
     const { zip, slides } = await readDeck(readLocal('deck.pptx'))
     const slide = slides[n - 1]!
     const xml = await readText(zip, slide.path)
-    let out = setBodyText(xml, 'Lời mới thử nghiệm.')
+    let out = setBodyText(xml, '1. Lời mới thử nghiệm.\nDòng hai.', { align: 'ctr', redLabel: true })
     if (slide.title) out = setTitle(out, 'Bài mới', 'Tác giả')
-    expect(styleSkeleton(out)).toBe(styleSkeleton(xml))
+    expect(lyricSkeleton(out)).toBe(lyricSkeleton(xml))
   })
 })

@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { findSongSections } from '../../../src/lib/detect/findSongSections'
 import { readDeck, type SlideInfo } from '../../../src/lib/pptx/readDeck'
@@ -69,17 +71,53 @@ describe('findSongSections (synthetic)', () => {
     expect(found.map((s) => [s.start, s.end])).toEqual([[1, 1]])
   })
 
-  it('ignores prayers, readings, responsorial psalm and lowercase titles', () => {
+  it('ignores prayers, readings and the responsorial psalm', () => {
     const found = findSongSections(
       slides([
         ['Kinh thú tội', '1. Tôi thú nhận'],
+        ['KINH TIN KÍNH', 'CT: Tôi tin kính'],
         ['PHỤNG VỤ LỜI CHÚA', 'BÀI ĐỌC 1'],
         [undefined, 'ĐÁP CA Lạy Chúa'],
-        ['Bài Hát – Tác Giả', '1. lời'],
         ['XIN LỄ – CẦU NGUYỆN', 'Phêrô Cẩn'],
       ]),
     )
     expect(found).toEqual([])
+  })
+
+  it('accepts mixed-case titles, titles without an author, and empty-string titles inside a song', () => {
+    const found = findSongSections(
+      slides([
+        ['Vui lên sion–LM. Thành tâm', 'ĐK: Mừng vui lên Si-on'],
+        [undefined, '1.Ngươi đang đi'],
+        [undefined, 'ĐK: Mừng vui lên'],
+        [undefined, undefined],
+        ['Lễ dâng mùa vọng', '1. Trong tâm tình'],
+        [undefined, 'ĐK: Bánh với rượu'],
+        ['', '2. Con van nài'],
+        [undefined, undefined],
+        ['Trông đợi', '1. Trời cao nghe chăng'],
+        [undefined, '2. Lạy Cha khoan nhân'],
+      ]),
+    )
+    expect(found).toEqual([
+      { start: 1, end: 3, title: 'Vui lên sion', author: 'LM. Thành tâm' },
+      { start: 5, end: 7, title: 'Lễ dâng mùa vọng', author: '' },
+      { start: 9, end: 10, title: 'Trông đợi', author: '' },
+    ])
+  })
+})
+
+const week3Path = join(import.meta.dirname, '..', '..', '..', 'CHÚA NHẬT TUẦN 3 - MÙA VỌNG B.pptx')
+
+describe.skipIf(!existsSync(week3Path))('findSongSections (week 3 deck: mixed-case titles)', () => {
+  it('finds 14–18, 37–42, 58–66, 68–70', async () => {
+    const { slides } = await readDeck(new Uint8Array(readFileSync(week3Path)))
+    expect(findSongSections(slides).map((s) => [s.start, s.end, s.title])).toEqual([
+      [14, 18, 'Vui lên sion'],
+      [37, 42, 'Lễ dâng mùa vọng'],
+      [58, 66, 'Xin ngài hãy đến'],
+      [68, 70, 'Trông đợi'],
+    ])
   })
 })
 

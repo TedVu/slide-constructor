@@ -86,6 +86,35 @@ export function looksLikeVni(text: string): boolean {
   return VNI_ONLY.test(text)
 }
 
+/**
+ * VISCII bytes 0x80–0xFF, read by pdf.js as the same Latin-1 code points. Some sheet music
+ * sets the composer's credit in a VISCII font (`NhÕc & L¶i` = `Nhạc & Lời`).
+ */
+const VISCII_HIGH =
+  'ẠẮẰẶẤẦẨẬẼẸẾỀỂỄỆỐỒỔỖỘỢỚỜỞỊỎỌỈỦŨỤỲ' +
+  'ÕắằặấầẩậẽẹếềểễệốồổỗỠƠộờởịỰỨỪỬơớƯ' +
+  'ÀÁÂÃẢĂẳẵÈÉÊẺÌÍĨỳĐứÒÓÔạỷừửÙÚỹỵÝỡư' +
+  'àáâãảăữẫèéêẻìíĩỉđựòóôõỏọụùúũủýợỮ'
+
+/** Convert VISCII-encoded text to NFC Unicode. ASCII passes through unchanged. */
+export function decodeViscii(text: string): string {
+  let out = ''
+  for (const ch of text) {
+    const code = ch.charCodeAt(0)
+    out += code >= 0x80 && code <= 0xff ? (VISCII_HIGH[code - 0x80] ?? ch) : ch
+  }
+  return out.normalize('NFC')
+}
+
+/**
+ * True when text looks VISCII-encoded: a lowercase letter followed by an uppercase Latin-1
+ * letter or a Latin-1 symbol (`NhÕc`, `L¶i`, `HuÏnh`) never happens in real Unicode Vietnamese,
+ * and VNI puts its lowercase marks after lowercase vowels instead.
+ */
+export function looksLikeViscii(text: string): boolean {
+  return /\p{Ll}[ -¿À-Þ]/u.test(text) && !/[aeouy][ùøûõïâêáàåãäéèúüë]/u.test(text)
+}
+
 /** Normalize Vietnamese text: Icelandic Ð (U+00D0) → Đ (U+0110), then NFC. */
 export function normalizeVi(text: string): string {
   return text.replaceAll('Ð', 'Đ').normalize('NFC')

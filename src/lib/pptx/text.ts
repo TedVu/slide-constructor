@@ -1,6 +1,6 @@
 import { cleanAuthor } from '../lyrics/buildSong'
 import { findPlaceholder } from './readDeck'
-import { NS, children, parseXml, path, serializeXml, type Document, type Element } from './xml'
+import { NS, children, descendants, parseXml, path, serializeXml, type Document, type Element } from './xml'
 
 /** Run-level content that gets replaced: text runs, line breaks and fields. */
 const RUN_CONTENT = new Set(['r', 'br', 'fld'])
@@ -47,56 +47,108 @@ function setRuns(p: Element, newRuns: Element[]): void {
   for (const r of newRuns) p.insertBefore(r, end)
 }
 
+/** A verse number or chorus label at the start of a section: `1.`, `ĐK:`, `ĐK.`. */
+const LABEL = /^(?:\d+\s*\.|[ĐÐ]K\s*[.:]?)/u
+/** Red used for the label when the template has no label colour of its own (final deck). */
+export const LABEL_COLOR = 'FF0000'
+
+export interface BodyOptions {
+  /** Paragraph alignment to set (`algn`); the template's is kept when omitted. */
+  align?: 'ctr' | 'l'
+  /** Write the leading label (`1.`, `ĐK:`) as its own run in the label colour. */
+  redLabel?: boolean
+}
+
+const fillColor = (rPr: Element | undefined): string | undefined =>
+  rPr ? descendants(rPr, NS.a, 'srgbClr')[0]?.getAttribute('val') ?? undefined : undefined
+
+/** A copy of `rPr` with its fill replaced by a solid `color`. */
+function withColor(doc: Document, rPr: Element, color: string): Element {
+  for (const fill of children(rPr, NS.a, 'solidFill')) rPr.removeChild(fill)
+  const fill = doc.createElementNS(NS.a, 'a:solidFill')
+  const clr = doc.createElementNS(NS.a, 'a:srgbClr')
+  clr.setAttribute('val', color)
+  fill.appendChild(clr)
+  // solidFill comes after ln and before effects/fonts in CT_TextCharacterProperties.
+  const before = children(rPr, NS.a, 'ln')[0]?.nextSibling ?? rPr.firstChild
+  rPr.insertBefore(fill, before)
+  return rPr
+}
+
 /**
- * Put `text` into the slide's body placeholder. The first paragraph with text is the template:
- * it keeps its `<a:pPr>` and `<a:endParaRPr>`, and its runs become one run per line that copies
- * the first run's `<a:rPr>`. Other paragraphs with text are removed; empty paragraphs (spacing)
- * are kept. Lines (`\n`) become separate paragraphs with the same formatting.
+ * Put `text` into the slide's body placeholder, the way the choir's song slides are written:
+ * one paragraph, lines (`\n`) separated by `<a:br>`. The first paragraph with text is the
+ * template: it keeps its `<a:pPr>` and `<a:endParaRPr>`, and every run copies the template's
+ * text run `<a:rPr>`. Every other paragraph is removed, empty ones too: an empty paragraph adds a
+ * blank line that pushed 8-line slides into the title (PowerPoint check, 2026-12-06).
  *
- * `align: 'left'` sets `algn="l"` on the lyric paragraphs. The sample deck's layout justifies
- * body text, which opens wide gaps on lines with long words; the user chose left alignment for
- * new song slides (2026-12-04). It is the only formatting the app changes.
+ * With `redLabel`, a leading `1.` or `ĐK:` gets its own run: the template's label run style if
+ * the old slide already had a coloured label, otherwise the text style in red (FF0000), as in
+ * the final deck the user approved (2026-12-06). `align: 'ctr'` centres the lyrics, also as in
+ * that deck. These are the only formatting changes the app makes.
  */
-export function setBodyText(slideXml: string, text: string, options: { align?: 'left' } = {}): string {
+export function setBodyText(slideXml: string, text: string, options: BodyOptions = {}): string {
   const doc = parseXml(slideXml)
   const body = txBody(doc, 'body')
   const paragraphs = children(body, NS.a, 'p')
   const template = paragraphs.find(hasText) ?? paragraphs[0]
   if (!template) throw new Error('Body placeholder has no paragraph')
-  const firstRun = runs(template)[0]
 
-  const lines = text.split('\n').map((l) => l.trim()).filter((l) => l !== '')
-  const newParagraphs = lines.map((line, i) => {
-    const p = i === 0 ? template : (template.cloneNode(true) as Element)
-    setRuns(p, [makeRun(doc, viRunProps(doc, firstRun), line)])
-    if (options.align === 'left') leftAlign(doc, p)
-    return p
+  // The old slide may already have a label run of its own colour (`ĐK.` red, text blue).
+  const [first, second] = runs(template)
+  const firstRPr = first && children(first, NS.a, 'rPr')[0]
+  const secondRPr = second && children(second, NS.a, 'rPr')[0]
+  const oldLabel =
+    first !== undefined &&
+    second !== undefined &&
+    LABEL.test((first.textContent ?? '').trim()) &&
+    (first.textContent ?? '').trim().replace(LABEL, '').trim() === '' &&
+    fillColor(firstRPr) !== undefined &&
+    fillColor(firstRPr) !== fillColor(secondRPr)
+  const textRun = oldLabel ? second : first
+
+  const lines = text
+    .split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter((l) => l !== '')
+  const newRuns: Element[] = []
+  lines.forEach((line, i) => {
+    if (i > 0) {
+      const br = doc.createElementNS(NS.a, 'a:br')
+      br.appendChild(viRunProps(doc, textRun))
+      newRuns.push(br)
+    }
+    const label = i === 0 && options.redLabel ? LABEL.exec(line)?.[0] : undefined
+    if (label) {
+      const labelProps = oldLabel ? viRunProps(doc, first) : withColor(doc, viRunProps(doc, textRun), LABEL_COLOR)
+      newRuns.push(makeRun(doc, labelProps, label))
+      const rest = line.slice(label.length)
+      if (rest.trim() !== '') newRuns.push(makeRun(doc, viRunProps(doc, textRun), rest))
+    } else newRuns.push(makeRun(doc, viRunProps(doc, textRun), line))
   })
-  let anchor = template
-  for (const p of newParagraphs.slice(1)) {
-    body.insertBefore(p, anchor.nextSibling)
-    anchor = p
-  }
-  for (const p of paragraphs) if (p !== template && hasText(p)) body.removeChild(p)
+  setRuns(template, newRuns)
+  if (options.align) setAlign(doc, template, options.align)
+  for (const p of paragraphs) if (p !== template) body.removeChild(p)
   return serializeXml(doc)
 }
 
-/** Set `algn="l"` on a paragraph, creating `<a:pPr>` (always the first child) if needed. */
-function leftAlign(doc: Document, p: Element): void {
+/** Set `algn` on a paragraph, creating `<a:pPr>` (always the first child) if needed. */
+function setAlign(doc: Document, p: Element, align: 'ctr' | 'l'): void {
   let pPr = children(p, NS.a, 'pPr')[0]
   if (!pPr) {
     pPr = doc.createElementNS(NS.a, 'a:pPr')
     p.insertBefore(pPr, p.firstChild)
   }
-  pPr.setAttribute('algn', 'l')
+  pPr.setAttribute('algn', align)
 }
 
 const DASH = /[–-]/
 
 /**
- * Write `TITLE –AUTHOR` into the title placeholder, uppercased for Vietnamese. The title gets the
- * first run's style (32pt) and the author the style of the run holding the dash (20pt). The
- * spacing around the dash follows the template (`NAME –AUTHOR` or `NAME–AUTHOR`).
+ * Write `TITLE –AUTHOR` into the title placeholder. The title gets the first run's style (32pt)
+ * and the author the style of the run holding the dash (20pt), written `NAME –AUTHOR`. Uppercase
+ * (Vietnamese rules) only when the old title was uppercase; no author when the old title had no
+ * author run.
  */
 export function setTitle(slideXml: string, title: string, rawAuthor: string): string {
   const author = cleanAuthor(rawAuthor)
@@ -106,19 +158,27 @@ export function setTitle(slideXml: string, title: string, rawAuthor: string): st
   if (!p) throw new Error('Title placeholder has no paragraph')
   const templateRuns = runs(p)
   const titleRun = templateRuns[0]
-  const authorRun = templateRuns.find((r) => DASH.test(r.textContent ?? '')) ?? templateRuns.at(-1)
+  const authorRun = templateRuns.find((r) => DASH.test(r.textContent ?? ''))
 
-  const oldText = templateRuns.map((r) => r.textContent ?? '').join('')
-  const sep = /(\s*)([–-])(\s*)/.exec(oldText)
-  const [, before = ' ', dash = '–', after = ''] = sep ?? []
+  // Always `TÊN BÀI –TÁC GIẢ`, as in the final deck, even where the old title had no space.
+  const [before, dash, after] = [' ', '–', '']
 
-  const upper = (s: string): string => s.trim().replace(/\s+/g, ' ').toLocaleUpperCase('vi')
+  // Follow the old title's casing: `TRONG RỪNG SÂU –LM. MI TRẦM` → uppercase; `Vui lên sion`
+  // → the song's own casing (`Trời Cao Hỡi!`).
+  const oldTitle = (p.textContent ?? '').split(DASH)[0] ?? ''
+  const uppercase = !/\p{Ll}/u.test(oldTitle)
+  const tidy = (s: string): string => {
+    const t = s.trim().replace(/\s+/g, ' ')
+    return uppercase ? t.toLocaleUpperCase('vi') : t
+  }
+  // With no author run of its own, an author would take the 32pt title style and wrap the
+  // title onto the lyrics, so such a deck keeps its titles author-less.
   const newRuns =
-    author.trim() === ''
-      ? [makeRun(doc, viRunProps(doc, titleRun), upper(title))]
+    author.trim() === '' || !authorRun
+      ? [makeRun(doc, viRunProps(doc, titleRun), tidy(title))]
       : [
-          makeRun(doc, viRunProps(doc, titleRun), upper(title) + before),
-          makeRun(doc, viRunProps(doc, authorRun), dash + after + upper(author)),
+          makeRun(doc, viRunProps(doc, titleRun), tidy(title) + before),
+          makeRun(doc, viRunProps(doc, authorRun), dash + after + tidy(author)),
         ]
   setRuns(p, newRuns)
   return serializeXml(doc)

@@ -19,3 +19,23 @@ export function styleSkeleton(xml: string): string {
   } while (s !== prev)
   return s
 }
+
+const mergeRuns = (xml: string): string => styleSkeleton(xml)
+
+/**
+ * styleSkeleton without the formatting the app deliberately changes on song slides (final deck,
+ * 2026-12-06): centred alignment, the red label run, `<a:br>` line breaks and empty paragraphs.
+ * An old slide and its replacement must have the same lyric skeleton.
+ */
+export function lyricSkeleton(xml: string): string {
+  const s = styleSkeleton(xml)
+    .replace(/<a:pPr algn="ctr"\/>/g, '')
+    .replace(/ algn="ctr"/g, '')
+    .replace(/<a:r><a:rPr[^>]*><a:solidFill><a:srgbClr val="FF0000"\/><\/a:solidFill><\/a:rPr><\/a:r>/g, '')
+    .replace(/<a:br>(?:(?!<\/a:br>).)*<\/a:br>|<a:br\/>/g, '')
+    .replace(
+      /<a:p>(?:<a:pPr(?:[^>]*\/>|[^>]*>(?:(?!<\/a:pPr>).)*<\/a:pPr>))?(?:<a:endParaRPr(?:[^>]*\/>|[^>]*>(?:(?!<\/a:endParaRPr>).)*<\/a:endParaRPr>))?<\/a:p>|<a:p\/>/g,
+      '',
+    )
+  return mergeRuns(s)
+}

@@ -9,7 +9,7 @@ import { readDeck } from '../../src/lib/pptx/readDeck'
 import { replaceSongs } from '../../src/lib/replace'
 import { fixturesPresent, localPath, readLocal } from '../helpers/fixtures'
 import { buildMinimalDeck } from '../helpers/minimalDeck'
-import { styleSkeleton } from '../helpers/styleSkeleton'
+import { lyricSkeleton } from '../helpers/styleSkeleton'
 
 const newSong: Song = {
   title: 'Bài mới',
@@ -106,15 +106,16 @@ describe.skipIf(!fixturesPresent)('replaceSongs (sample deck + golden songs)', a
     }
   })
 
-  it('copies the style of the old slides exactly (apart from the chosen left alignment)', async () => {
-    const leftOnly = (xml: string) => styleSkeleton(xml).replace(/<a:pPr algn="l"\/>/g, '').replace(/ algn="l"/g, '')
+  it('copies the style of the old slides, apart from centring, the red label and line breaks', async () => {
     for (const [i, section] of afterSections.entries()) {
       const oldSlides = before.slides.slice(sections[i]!.start - 1, sections[i]!.end)
-      const oldSkeletons = new Set(await Promise.all(oldSlides.map(async (s) => styleSkeleton(await readText(before.zip, s.path)))))
+      const oldSkeletons = new Set(await Promise.all(oldSlides.map(async (s) => lyricSkeleton(await readText(before.zip, s.path)))))
       for (const s of after.slides.slice(section.start - 1, section.end)) {
         const xml = await readText(after.zip, s.path)
-        expect(xml).toContain('algn="l"')
-        expect(oldSkeletons.has(leftOnly(xml)), `slide ${s.number}`).toBe(true)
+        expect(xml).toContain('algn="ctr"')
+        // Continuation slides of a long section have no label.
+        if (/^\s*(?:\d+\.|ĐK)/.test(s.body ?? '')) expect(xml, `slide ${s.number}`).toMatch(/<a:srgbClr val="FF0000"\/><\/a:solidFill><\/a:rPr><a:t>(?:\d+\.|ĐK:)<\/a:t>/)
+        expect(oldSkeletons.has(lyricSkeleton(xml)), `slide ${s.number}`).toBe(true)
       }
     }
   })

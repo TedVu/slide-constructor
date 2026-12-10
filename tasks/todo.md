@@ -49,7 +49,7 @@ and no sample file is staged in git.
 
 - [x] **T5: Rebuild verses and ĐK from positions** (M), the highest-risk task
   - Acceptance:
-    - `buildSong(classifiedItems)` → `Song`. Rows are grouped by y. Lines of music are split wherever chord rows / large gaps appear. In the verse part, row k of each line of music = verse k. The ĐK part starts from the `ĐK` token (even mid-row). Rows inside the ĐK are joined in order (1st/2nd endings). The harmony line (italic or a different font, inside the ĐK) is dropped.
+    - `buildSong(classifiedItems)` → `Song`. Rows are grouped by y. Lines of music are split wherever chord rows / large gaps appear. In the verse part, row k of each line of music = verse k. The ĐK part starts from the `ĐK` token (even mid-row). Rows inside the ĐK are joined in order (1st/2nd endings). The italic echo line inside the ĐK is written in parentheses where it is printed.
     - Syllables are joined with single spaces. Underscores and extension lines `__` are removed.
     - At least **3 of 4** songs match the golden lyrics exactly (whitespace normalized). Any song that doesn't match has its diff recorded in the test as a `todo`.
   - Verify: `npx vitest run tests/unit/lyrics/`

@@ -17,15 +17,23 @@ const SECTION_START = /^(?:\d+\s*\.|ĐK(?=[\s.:]|$))/
 
 const clean = (s: string | undefined): string => (s ?? '').replace(/Ð/g, 'Đ').replace(/\s+/g, ' ').trim()
 
-const isUpper = (s: string): boolean => s === s.toLocaleUpperCase('vi') && /\p{Lu}/u.test(s)
+/** Prayers (`Kinh thú tội`, `KINH TIN KÍNH`) can have numbered bodies too; they are not songs. */
+const PRAYER = /^kinh(?:\s|$)/iu
 
 const startsSection = (slide: SlideInfo): boolean => SECTION_START.test(clean(slide.body))
 
+/**
+ * A song's title slide: any title (upper or mixed case, with or without `–AUTHOR`) whose body
+ * starts with a verse number or ĐK. Decks differ: `TRONG RỪNG SÂU –LM. MI TRẦM`,
+ * `Vui lên sion–LM. Thành tâm`, `Trông đợi`.
+ */
 function songTitle(slide: SlideInfo): { title: string; author: string } | undefined {
-  const match = TITLE_AUTHOR.exec(clean(slide.title))
-  if (!match || !startsSection(slide)) return undefined
+  const text = clean(slide.title)
+  if (text === '' || PRAYER.test(text) || !startsSection(slide) || !/\p{L}/u.test(text)) return undefined
+  const match = TITLE_AUTHOR.exec(text)
+  if (!match) return { title: text, author: '' }
   const [, title = '', author = ''] = match
-  return isUpper(title) && isUpper(author) ? { title: title.trim(), author: author.trim() } : undefined
+  return { title: title.trim(), author: author.trim() }
 }
 
 /**

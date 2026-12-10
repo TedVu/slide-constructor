@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeVni, looksLikeVni, normalizeVi } from '../../../src/lib/lyrics/vni'
+import { decodeViscii, decodeVni, looksLikeViscii, looksLikeVni, normalizeVi } from '../../../src/lib/lyrics/vni'
 
 // Words taken from the sample PDFs (VNI-Windows encoded) → expected Unicode.
 const WORDS: Array<[string, string]> = [
@@ -87,5 +87,23 @@ describe('normalizeVi', () => {
 
   it('composes to NFC', () => {
     expect(normalizeVi('Chúa')).toBe('Chúa')
+  })
+})
+
+describe('VISCII (composer credit font)', () => {
+  it('decodes the credit of Lễ Dâng Mùa Vọng', () => {
+    expect(decodeViscii('NhÕc & L¶i')).toBe('Nhạc & Lời')
+    expect(decodeViscii('Ðinh Công HuÏnh')).toBe('Đinh Công Huỳnh')
+  })
+
+  it('maps all 128 high bytes', () => {
+    expect(decodeViscii(String.fromCharCode(0x80, 0xa0, 0xbf, 0xff))).toBe('ẠÕƯỮ')
+  })
+
+  it('tells VISCII apart from VNI and Unicode', () => {
+    expect(looksLikeViscii('NhÕc & L¶i')).toBe(true)
+    expect(looksLikeViscii('Leã Daâng Muøa Voïng')).toBe(false)
+    expect(looksLikeViscii('Lễ Dâng Mùa Vọng')).toBe(false)
+    expect(looksLikeViscii('TRÔØI CAO')).toBe(false)
   })
 })

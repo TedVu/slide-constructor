@@ -1,6 +1,8 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { orderSections } from '../../../src/lib/layout/order'
-import { countLines, fits, splitToFit, type TextBox } from '../../../src/lib/layout/split'
+import { countLines, fits, maxLines, splitToFit, type TextBox } from '../../../src/lib/layout/split'
 import type { Song } from '../../../src/lib/lyrics/types'
 import { measureBody } from '../../../src/lib/pptx/box'
 import { readDeck } from '../../../src/lib/pptx/readDeck'
@@ -56,12 +58,37 @@ describe('orderSections', () => {
   })
 })
 
-const BOX: TextBox = { widthPt: 682, heightPt: 376, sizePt: 40 } // 28 chars × 7 lines
+/** The deck's verse placeholder: 682pt wide, 386pt tall (8 lines of 40pt), bold Verdana -1.7pt. */
+const BOX: TextBox = { widthPt: 682, heightPt: 386, sizePt: 40, spacingPt: -1.7 }
 
 describe('splitToFit', () => {
-  it('counts word-wrapped lines', () => {
-    expect(countLines('a'.repeat(28), BOX)).toBe(1)
-    expect(countLines(`${'a'.repeat(20)} ${'b'.repeat(10)}`, BOX)).toBe(2)
+  it('counts word-wrapped lines with real character widths (as PowerPoint wrapped them)', () => {
+    // Lines PowerPoint fitted on one line in the final deck.
+    const box36 = { ...BOX, sizePt: 36 }
+    expect(countLines('Chỉ biết sống hiến dâng phục vụ và', box36)).toBe(1)
+    expect(countLines('Chỉ biết sống hiến dâng phục vụ và hướng', box36)).toBe(2)
+    expect(countLines('không lọc lừa, sống chân thành.', BOX)).toBe(1)
+    expect(countLines('Chỉ biết sống hiến dâng phục vụ và', BOX)).toBe(2)
+    expect(countLines('một\nhai', BOX)).toBe(2)
+  })
+
+  it('measures a whole verse of the final deck as PowerPoint did (8 lines)', () => {
+    const verse =
+      '2. Hãy dọn đường Chúa đi! Hãy dọn đường Chúa đi.\n' +
+      'Người hỡi sống khiêm nhường, mến thương là phần thưởng. Vì này đây Chúa đến! Chúa đến!\n' +
+      'Ngày tháng tới hãy yêu đời, không lọc lừa, sống chân thành.\n' +
+      'Vì này đây Chúa đến, đến gần.'
+    expect(countLines(verse, BOX)).toBe(8)
+    expect(fits(verse, BOX)).toBe(true)
+  })
+
+  it('keeps lines whole when splitting, and balances the slides', () => {
+    const line = 'Xin cho lòng chúng con luôn mở rộng chờ mong Chúa đến.' // 2 lines each
+    const text = Array.from({ length: 5 }, () => line).join('\n') // 10 lines: needs 2 slides
+    const parts = splitToFit(text, BOX)
+    expect(parts).toHaveLength(2)
+    expect(parts.join('\n')).toBe(text)
+    expect(parts.map((p) => p.split('\n').length)).toEqual([3, 2])
   })
 
   it('keeps text that fits on one slide', () => {
@@ -90,19 +117,35 @@ describe('splitToFit', () => {
   })
 })
 
-describe.skipIf(!fixturesPresent)('fit estimate calibrated on the sample deck', () => {
-  it('every existing song slide fits, and 1.2× the longest of each size does not', async () => {
+/** Line counts PowerPoint itself gave for the sample deck's song slides (2026-12-06). */
+const POWERPOINT_LINES: Record<number, number> = {
+  14: 5, 15: 7, 16: 6, 17: 7, 18: 6, 19: 7, 38: 5, 39: 4, 40: 6, 41: 4, 57: 6, 58: 3, 59: 7, 60: 3,
+  61: 7, 62: 3, 63: 7, 65: 3, 66: 4, 67: 3, 68: 3, 69: 3,
+}
+
+describe.skipIf(!fixturesPresent)('fit estimate checked against PowerPoint on the sample deck', () => {
+  it('counts the lines PowerPoint shows, or one more (never fewer)', async () => {
     const { zip, slides } = await readDeck(readLocal('deck.pptx'))
-    const songSlides = [14, 15, 16, 17, 18, 19, 38, 39, 40, 41, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 68, 69]
-    const longest = new Map<number, { text: string; box: TextBox }>()
-    for (const n of songSlides) {
-      const text = slides[n - 1]!.body!
-      const box = await measureBody(zip, slides[n - 1]!.path)
-      expect(fits(text, box), `slide ${n}`).toBe(true)
-      if (text.length > (longest.get(box.sizePt)?.text.length ?? 0)) longest.set(box.sizePt, { text, box })
+    let exact = 0
+    for (const [n, expected] of Object.entries(POWERPOINT_LINES)) {
+      const slide = slides[Number(n) - 1]!
+      const lines = countLines(slide.body!, await measureBody(zip, slide.path))
+      expect(lines, `slide ${n}`).toBeGreaterThanOrEqual(expected)
+      expect(lines, `slide ${n}`).toBeLessThanOrEqual(expected + 1)
+      if (lines === expected) exact++
     }
-    for (const [size, { text, box }] of longest) {
-      expect(fits(`${text} ${text.slice(0, text.length / 5)}`, box), `${size}pt`).toBe(false)
-    }
+    expect(exact).toBeGreaterThanOrEqual(19)
+  })
+})
+
+const week3Path = join(import.meta.dirname, '..', '..', '..', 'CHÚA NHẬT TUẦN 3 - MÙA VỌNG B.pptx')
+
+describe.skipIf(!existsSync(week3Path))('body capacity on the week 3 deck (boxes reach past the slide)', () => {
+  // Measured in PowerPoint (2026-12-11): slide 15's body box is 38–424pt on a 405pt slide and
+  // centres its text, so 8 lines of 40pt (384pt) run off the bottom; 7 lines (336pt) fit.
+  it('limits a 40pt box at 38pt to 7 lines and a 36pt box at 40pt to 8', async () => {
+    const { zip, slides } = await readDeck(new Uint8Array(readFileSync(week3Path)))
+    expect(maxLines(await measureBody(zip, slides[14]!.path))).toBe(7)
+    expect(maxLines(await measureBody(zip, slides[67]!.path))).toBe(8)
   })
 })
