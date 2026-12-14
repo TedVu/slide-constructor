@@ -21,6 +21,12 @@ async function readSlideHeight(zip: JSZip): Promise<number | undefined> {
   return cy ? Number(cy) / EMU_PER_PT : undefined
 }
 
+/** Slide width in EMU, from `<p:sldSz cx>` in presentation.xml. */
+export async function readSlideWidthEmu(zip: JSZip): Promise<number | undefined> {
+  const cx = /<p:sldSz\b[^>]*\bcx="(\d+)"/.exec((await zip.file('ppt/presentation.xml')?.async('string')) ?? '')?.[1]
+  return cx ? Number(cx) : undefined
+}
+
 const hasText = (p: Element): boolean => descendants(p, NS.a, 't').some((t) => (t.textContent ?? '') !== '')
 
 /**

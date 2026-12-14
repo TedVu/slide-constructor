@@ -57,6 +57,11 @@ export interface BodyOptions {
   align?: 'ctr' | 'l'
   /** Write the leading label (`1.`, `ĐK:`) as its own run in the label colour. */
   redLabel?: boolean
+  /**
+   * Font size for the new text, in points. Only a size the same song already uses on another
+   * slide (its ĐK slides at 36pt, say), so that a section fits on one slide (user, 2026-12-14).
+   */
+  sizePt?: number
 }
 
 const fillColor = (rPr: Element | undefined): string | undefined =>
@@ -126,6 +131,10 @@ export function setBodyText(slideXml: string, text: string, options: BodyOptions
       if (rest.trim() !== '') newRuns.push(makeRun(doc, viRunProps(doc, textRun), rest))
     } else newRuns.push(makeRun(doc, viRunProps(doc, textRun), line))
   })
+  if (options.sizePt !== undefined) {
+    const sz = String(Math.round(options.sizePt * 100))
+    for (const run of newRuns) for (const rPr of children(run, NS.a, 'rPr')) rPr.setAttribute('sz', sz)
+  }
   setRuns(template, newRuns)
   if (options.align) setAlign(doc, template, options.align)
   for (const p of paragraphs) if (p !== template) body.removeChild(p)
@@ -181,5 +190,23 @@ export function setTitle(slideXml: string, title: string, rawAuthor: string): st
           makeRun(doc, viRunProps(doc, authorRun), dash + after + tidy(author)),
         ]
   setRuns(p, newRuns)
+  return serializeXml(doc)
+}
+
+/**
+ * Move the body box back inside the slide when it runs past the right edge, keeping its size.
+ * The text is centred in the box, so a box sticking out cuts off the end of long lines: week 3's
+ * slide 15 was 31–732pt wide on a 720pt slide (user report, 2026-12-14). Only the position
+ * changes; a box wider than the slide starts at the left edge.
+ */
+export function keepBodyInsideSlide(slideXml: string, slideWidthEmu: number): string {
+  const doc = parseXml(slideXml)
+  const sp = findPlaceholder(doc, 'body')
+  const off = sp && path(sp, ['p:spPr', 'a:xfrm', 'a:off'])
+  const ext = sp && path(sp, ['p:spPr', 'a:xfrm', 'a:ext'])
+  const x = Number(off?.getAttribute('x'))
+  const cx = Number(ext?.getAttribute('cx'))
+  if (!off || !Number.isFinite(x) || !Number.isFinite(cx) || x + cx <= slideWidthEmu) return slideXml
+  off.setAttribute('x', String(Math.max(0, slideWidthEmu - cx)))
   return serializeXml(doc)
 }

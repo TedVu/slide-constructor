@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readText } from '../../../src/lib/pptx/package'
 import { readDeck } from '../../../src/lib/pptx/readDeck'
-import { setBodyText, setTitle } from '../../../src/lib/pptx/text'
+import { keepBodyInsideSlide, setBodyText, setTitle } from '../../../src/lib/pptx/text'
 import { fixturesPresent, readLocal } from '../../helpers/fixtures'
 import { lyricSkeleton } from '../../helpers/styleSkeleton'
 
@@ -148,5 +148,21 @@ describe.skipIf(!fixturesPresent)('style is unchanged on the sample deck slides 
     let out = setBodyText(xml, '1. Lời mới thử nghiệm.\nDòng hai.', { align: 'ctr', redLabel: true })
     if (slide.title) out = setTitle(out, 'Bài mới', 'Tác giả')
     expect(lyricSkeleton(out)).toBe(lyricSkeleton(xml))
+  })
+})
+
+describe('keepBodyInsideSlide', () => {
+  const withBox = (x: number, cx: number): string =>
+    TEMPLATE.replace('<p:ph idx="1"/></p:nvPr></p:nvSpPr><p:spPr/>', `<p:ph idx="1"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="483518"/><a:ext cx="${cx}" cy="4902000"/></a:xfrm></p:spPr>`)
+  const W = 9144000
+
+  it('moves a body box that runs past the right edge back inside, keeping its size (week 3 slide 15)', () => {
+    const out = keepBodyInsideSlide(withBox(395536, 8902700), W)
+    expect(out).toContain(`<a:off x="${W - 8902700}" y="483518"/><a:ext cx="8902700" cy="4902000"/>`)
+  })
+
+  it('leaves a box that is inside the slide, and the title, untouched', () => {
+    const xml = withBox(107504, 8928992)
+    expect(keepBodyInsideSlide(xml, W)).toBe(xml)
   })
 })

@@ -1,7 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { findSongSections } from '../../src/lib/detect/findSongSections'
 import { orderSections } from '../../src/lib/layout/order'
+import { extractSong } from '../../src/lib/lyrics'
 import type { Song } from '../../src/lib/lyrics/types'
 import { checkIntegrity } from '../../src/lib/pptx/integrity'
 import { readText } from '../../src/lib/pptx/package'
@@ -10,6 +12,8 @@ import { replaceSongs } from '../../src/lib/replace'
 import { fixturesPresent, localPath, readLocal } from '../helpers/fixtures'
 import { buildMinimalDeck } from '../helpers/minimalDeck'
 import { lyricSkeleton } from '../helpers/styleSkeleton'
+
+const WEEK3_DECK = 'CHÚA NHẬT TUẦN 3 - MÙA VỌNG B.pptx'
 
 const newSong: Song = {
   title: 'Bài mới',
@@ -116,6 +120,54 @@ describe.skipIf(!fixturesPresent)('replaceSongs (sample deck + golden songs)', a
         // Continuation slides of a long section have no label.
         if (/^\s*(?:\d+\.|ĐK)/.test(s.body ?? '')) expect(xml, `slide ${s.number}`).toMatch(/<a:srgbClr val="FF0000"\/><\/a:solidFill><\/a:rPr><a:t>(?:\d+\.|ĐK:)<\/a:t>/)
         expect(oldSkeletons.has(lyricSkeleton(xml)), `slide ${s.number}`).toBe(true)
+      }
+    }
+  })
+})
+
+const week3 = (name: string): string => join(import.meta.dirname, '..', '..', name)
+const WEEK3_PDFS = ['1 vuilen.pdf', '2 ledangmuavong-dch.pdf', '3 troicaohoi.pdf', '4 cungchuctrinhvuong.pdf']
+const week3Present = [WEEK3_DECK, ...WEEK3_PDFS].every((f) => existsSync(week3(f)))
+
+describe.skipIf(!week3Present)('replaceSongs (week 3 deck)', async () => {
+  const input = new Uint8Array(readFileSync(week3(WEEK3_DECK)))
+  const before = await readDeck(input)
+  const sections = findSongSections(before.slides)
+  const songs = await Promise.all(WEEK3_PDFS.map(async (f) => extractSong(new Uint8Array(readFileSync(week3(f))))))
+  const output = await replaceSongs(input, sections.map((section, i) => ({ section, song: songs[i]! })))
+  const after = await readDeck(output)
+  const afterSections = findSongSections(after.slides)
+
+  it('puts every verse and every ĐK on one slide of its own (user request, 2026-12-14)', () => {
+    expect(afterSections.map((s) => s.end - s.start + 1)).toEqual(songs.map((s) => orderSections(s).length))
+  })
+
+  it('only uses body sizes the old song already used', async () => {
+    for (const [i, section] of afterSections.entries()) {
+      const oldSizes = new Set<string>()
+      for (const s of before.slides.slice(sections[i]!.start - 1, sections[i]!.end)) {
+        for (const m of (await readText(before.zip, s.path)).matchAll(/<a:rPr[^>]* sz="(\d+)"/g)) oldSizes.add(m[1]!)
+      }
+      for (const s of after.slides.slice(section.start - 1, section.end)) {
+        for (const m of (await readText(after.zip, s.path)).matchAll(/<a:rPr[^>]* sz="(\d+)"/g)) {
+          expect(oldSizes.has(m[1]!), `slide ${s.number} sz=${m[1]}`).toBe(true)
+        }
+      }
+    }
+  })
+})
+
+describe.skipIf(!week3Present)('replaceSongs (week 3 deck): boxes inside the slide', () => {
+  it('keeps every new lyric box inside the slide width (text ran off the right of slide 15)', async () => {
+    const input = new Uint8Array(readFileSync(week3(WEEK3_DECK)))
+    const sections = findSongSections((await readDeck(input)).slides)
+    const songs = await Promise.all(WEEK3_PDFS.map(async (f) => extractSong(new Uint8Array(readFileSync(week3(f))))))
+    const after = await readDeck(await replaceSongs(input, sections.map((section, i) => ({ section, song: songs[i]! }))))
+    for (const section of findSongSections(after.slides)) {
+      for (const s of after.slides.slice(section.start - 1, section.end)) {
+        for (const m of (await readText(after.zip, s.path)).matchAll(/<a:off x="(-?\d+)" y="-?\d+"\/><a:ext cx="(\d+)"/g)) {
+          expect(Number(m[1]) + Number(m[2]), `slide ${s.number}`).toBeLessThanOrEqual(9144000)
+        }
       }
     }
   })
