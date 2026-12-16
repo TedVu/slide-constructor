@@ -22,6 +22,16 @@ const PRAYER = /^kinh(?:\s|$)/iu
 
 const startsSection = (slide: SlideInfo): boolean => SECTION_START.test(clean(slide.body))
 
+/** Mass parts sung by the choir; a blank template deck has one empty slide per part. */
+const SLOT_NAME = /^(?:ca\s+)?(?:nhập|dâng|hiệp|rước|kết)\s+lễ$/iu
+
+/**
+ * An empty song slot in a blank template deck: the title names the Mass part (`Nhập lễ`,
+ * `Dâng lễ`, `Hiệp lễ`, `Kết lễ`) and the body placeholder exists but is empty.
+ */
+const isEmptySlot = (slide: SlideInfo): boolean =>
+  slide.body !== undefined && clean(slide.body) === '' && SLOT_NAME.test(clean(slide.title))
+
 /**
  * A song's title slide: any title (upper or mixed case, with or without `–AUTHOR`) whose body
  * starts with a verse number or ĐK. Decks differ: `TRONG RỪNG SÂU –LM. MI TRẦM`,
@@ -57,6 +67,10 @@ export function findSongSections(slides: SlideInfo[]): SongSectionRange[] {
   const sections: SongSectionRange[] = []
   for (let i = 0; i < slides.length; i++) {
     const first = slides[i]
+    if (first && isEmptySlot(first)) {
+      sections.push({ start: first.number, end: first.number, title: clean(first.title), author: '' })
+      continue
+    }
     const header = first && songTitle(first)
     if (!first || !header) continue
     let last = first

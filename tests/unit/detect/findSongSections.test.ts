@@ -17,6 +17,27 @@ const slides = (specs: Array<[title?: string, body?: string]>): SlideInfo[] =>
   }))
 
 describe('findSongSections (synthetic)', () => {
+  it('finds empty song slots named after the Mass part (blank template deck)', () => {
+    const found = findSongSections(
+      slides([
+        ['Nhập lễ', ''],
+        [undefined, ''], // separator
+        ['Dâng lễ', ''],
+        ['rước lễ', 'CT: Đây Chiên Thiên Chúa'], // communion rite, not an empty slot
+        ['HIỆP LỄ', ''],
+        ['Kết lễ', ''],
+        ['TRUNG TÂM THÁNH MẪU LAVANG', ''], // empty body but not a slot name
+        ['Kết lễ', undefined], // no body placeholder to write into
+      ]),
+    )
+    expect(found).toEqual([
+      { start: 1, end: 1, title: 'Nhập lễ', author: '' },
+      { start: 3, end: 3, title: 'Dâng lễ', author: '' },
+      { start: 5, end: 5, title: 'HIỆP LỄ', author: '' },
+      { start: 6, end: 6, title: 'Kết lễ', author: '' },
+    ])
+  })
+
   it('finds a song from its title slide through its last verse/ĐK slide', () => {
     const found = findSongSections(
       slides([

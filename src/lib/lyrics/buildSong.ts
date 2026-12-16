@@ -57,7 +57,18 @@ export function buildSong(items: ClassifiedItem[]): Song {
   }
 
   for (const system of systems) {
-    if (inChorus && hasVerseMarker(system)) inChorus = false
+    if (inChorus && hasVerseMarker(system)) {
+      inChorus = false
+      // The chorus's endings can share the row with verse 1 (`Ngày và ... con ngóng chờ. 1. Xa
+      // xôi`, Nguyện Mùa Vọng): what comes before the first verse number is still the chorus.
+      const verseX = verseMarkerX(system)
+      const tail = clip(system, (i) => i.x < verseX)
+      if (tail.length > 0) {
+        chorusSystems.push(tail)
+        addVerseSystem(clip(system, (i) => i.x >= verseX), verses)
+        continue
+      }
+    }
 
     if (inChorus) {
       inChorus = addChorus(system)
@@ -111,6 +122,12 @@ function countVerses(lyrics: Item[], systems: Array<System<Item>>): number {
 
 function hasVerseMarker(system: System<Item>): boolean {
   return system.some((row) => VERSE_MARKER.test(row.items[0]?.str.trim() ?? ''))
+}
+
+/** Left edge of the leftmost verse number (`1.`) in a system. */
+function verseMarkerX(system: System<Item>): number {
+  const xs = system.flatMap((row) => row.items.filter((i) => VERSE_MARKER.test(i.str.trim())).map((i) => i.x))
+  return Math.min(...xs)
 }
 
 function findChorusMarker(system: System<Item>): Item | undefined {
@@ -167,16 +184,21 @@ function chorusTokens(systems: Array<System<Item>>): Item[] {
   if (passes === 1) return cleaned.flatMap((s) => s.flatMap((row) => row.items))
 
   // Single-row systems before the first multi-row system lead into pass 1 (pickup);
-  // those after the last one belong to the final pass (2nd ending).
+  // those after the last one belong to the final pass (2nd ending), except words up to a
+  // trailing "...": that is the end of the 1st ending leading back into the next pass
+  // (`Ngày và ... con ngóng chờ.` → pass 1 ends `Ngày và`, the last pass ends `con ngóng chờ.`).
   const firstMulti = cleaned.findIndex((s) => s.length > 1)
   const lastMulti = cleaned.length - 1 - [...cleaned].reverse().findIndex((s) => s.length > 1)
+  const tail = cleaned.slice(lastMulti + 1).flatMap((s) => s[0]?.items ?? [])
+  const lead = tail.findLastIndex((i) => ELLIPSIS.test(i.str.trim())) + 1
   const tokens: Item[] = []
   for (let p = 0; p < passes; p++) {
     cleaned.forEach((system, i) => {
       if (system.length > 1) tokens.push(...(system[p]?.items ?? []))
       else if (i < firstMulti && p === 0) tokens.push(...(system[0]?.items ?? []))
-      else if (i > lastMulti && p === passes - 1) tokens.push(...(system[0]?.items ?? []))
     })
+    if (p === 0) tokens.push(...tail.slice(0, lead))
+    if (p === passes - 1) tokens.push(...tail.slice(lead))
   }
   return tokens
 }

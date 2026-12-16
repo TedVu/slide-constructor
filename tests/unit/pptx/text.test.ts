@@ -124,13 +124,22 @@ describe('setTitle', () => {
     expect(out).toContain('<a:t>–Lm. Thành Tâm</a:t>')
   })
 
-  it('writes only the title when the old title had no author run, so it stays on one line', () => {
-    // A 32pt author made `CUNG CHÚC TRINH VƯƠNG –LM. HOÀI ĐỨC` wrap onto the lyrics (2026-12-11).
-    const tpl = slide(`<a:p><a:r>${rPr(3200)}<a:t>Trông đợi</a:t></a:r></a:p>`, '<a:p/>')
+  it('adds a smaller author run when the old title had none (blank `Nhập lễ` slot, user 2026-12-16)', () => {
+    // A 32pt author made `CUNG CHÚC TRINH VƯƠNG –LM. HOÀI ĐỨC` wrap onto the lyrics (2026-12-11),
+    // so the author takes the title run's style at the 20/32 ratio the decks use.
+    const tpl = slide(`<a:p><a:r>${rPr(3200, ' err="1"')}<a:t>Nhập</a:t></a:r><a:r>${rPr(3200)}<a:t> lễ</a:t></a:r></a:p>`, '<a:p/>')
     const out = setTitle(tpl, 'Cung Chúc Trinh Vương', 'Lm. Hoài Đức')
-    expect(out.split('<p:ph idx="1"/>')[0]?.match(/<a:r>/g)).toHaveLength(1)
-    expect(out).toContain('<a:t>Cung Chúc Trinh Vương</a:t>')
-    expect(out).not.toContain('Hoài')
+    const title = out.split('<p:ph idx="1"/>')[0] ?? ''
+    expect(title.match(/<a:r>/g)).toHaveLength(2)
+    const fill = '<a:solidFill><a:srgbClr val="002060"/></a:solidFill></a:rPr>'
+    expect(title).toContain(`<a:rPr lang="vi-VN" sz="3200" dirty="0">${fill}<a:t>Cung Chúc Trinh Vương </a:t>`)
+    expect(title).toContain(`<a:rPr lang="vi-VN" sz="2000" dirty="0">${fill}<a:t>–Lm. Hoài Đức</a:t>`)
+  })
+
+  it('gives an added author run 20pt when the title size is inherited', () => {
+    const tpl = slide(`<a:p><a:r><a:rPr lang="en-US"/><a:t>Kết lễ</a:t></a:r></a:p>`, '<a:p/>')
+    const out = setTitle(tpl, 'Mẹ Lên Trời', 'Hải Linh')
+    expect(out).toContain(`<a:rPr lang="vi-VN" sz="2000"/><a:t>–Hải Linh</a:t>`)
   })
 
   it('writes only the title when there is no author', () => {

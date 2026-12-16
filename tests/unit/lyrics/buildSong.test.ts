@@ -130,6 +130,25 @@ describe('buildSong (synthetic)', () => {
     ])
   })
 
+  it('keeps 1st/2nd endings printed before verse 1 on the same row in the chorus (Nguyện Mùa Vọng)', () => {
+    const song = buildSong([
+      ...header,
+      ...rows([
+        [800, 'ĐK:@50 Từ@80 trần@110 gian@150'],
+        [785, 'đêm@150 con@180'],
+        [700, 'Chúa@70 ơi!@120 Nghe@170 lời@200'],
+        [685, 'Chúa@70 thương,@120 cho@170 đoàn_...@200'],
+        [600, 'Ngày@50 và_...@80 con@120 ngóng@150 chờ.@190 1.@250 Xa@270 xôi.@300'],
+        [585, '2.@250 Xin@270 mưa.@300'],
+      ]),
+    ])
+    expect(texts(song)).toEqual([
+      'ĐK: Từ trần gian Chúa ơi! Nghe lời Ngày và đêm con Chúa thương, cho đoàn con ngóng chờ.',
+      '1: Xa xôi.',
+      '2: Xin mưa.',
+    ])
+  })
+
   it('attaches punctuation-only items to the previous word', () => {
     const song = buildSong([...header, ...rows([[700, '1.@50 Một@70 ,@95 hai@120 !@140']])])
     expect(texts(song)).toEqual(['1: Một, hai!'])

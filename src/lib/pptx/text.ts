@@ -26,6 +26,22 @@ function viRunProps(doc: Document, template: Element | undefined): Element {
   return props
 }
 
+/** Author size relative to the title in the decks' own titles: 20pt next to a 32pt title. */
+const AUTHOR_RATIO = 2000 / 3200
+
+/**
+ * Run properties for an author when the old title had no author run (e.g. a blank `Nhập lễ`
+ * slot): the title's style, scaled down as in the decks' titles. At the title's own 32pt the
+ * author wrapped the title onto the lyrics (2026-12-11).
+ */
+function addedAuthorProps(doc: Document, titleRun: Element | undefined): Element {
+  const props = viRunProps(doc, titleRun)
+  const titleSize = Number(props.getAttribute('sz'))
+  const size = titleSize > 0 ? Math.round((titleSize * AUTHOR_RATIO) / 100) * 100 : 2000
+  props.setAttribute('sz', String(size))
+  return props
+}
+
 function makeRun(doc: Document, rPr: Element, text: string): Element {
   const r = doc.createElementNS(NS.a, 'a:r')
   r.appendChild(rPr)
@@ -180,14 +196,12 @@ export function setTitle(slideXml: string, title: string, rawAuthor: string): st
     const t = s.trim().replace(/\s+/g, ' ')
     return uppercase ? t.toLocaleUpperCase('vi') : t
   }
-  // With no author run of its own, an author would take the 32pt title style and wrap the
-  // title onto the lyrics, so such a deck keeps its titles author-less.
   const newRuns =
-    author.trim() === '' || !authorRun
+    author.trim() === ''
       ? [makeRun(doc, viRunProps(doc, titleRun), tidy(title))]
       : [
           makeRun(doc, viRunProps(doc, titleRun), tidy(title) + before),
-          makeRun(doc, viRunProps(doc, authorRun), dash + after + tidy(author)),
+          makeRun(doc, authorRun ? viRunProps(doc, authorRun) : addedAuthorProps(doc, titleRun), dash + after + tidy(author)),
         ]
   setRuns(p, newRuns)
   return serializeXml(doc)

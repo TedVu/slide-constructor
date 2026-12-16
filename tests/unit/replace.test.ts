@@ -143,13 +143,16 @@ describe.skipIf(!week3Present)('replaceSongs (week 3 deck)', async () => {
   })
 
   it('only uses body sizes the old song already used', async () => {
+    // The title is left out: an added author run is 20pt by design (user, 2026-12-16).
+    const bodyXml = (xml: string): string =>
+      xml.replace(/<p:sp>(?:(?!<\/p:sp>).)*?<p:ph type="(?:title|ctrTitle)"[^>]*\/>.*?<\/p:sp>/s, '')
     for (const [i, section] of afterSections.entries()) {
       const oldSizes = new Set<string>()
       for (const s of before.slides.slice(sections[i]!.start - 1, sections[i]!.end)) {
-        for (const m of (await readText(before.zip, s.path)).matchAll(/<a:rPr[^>]* sz="(\d+)"/g)) oldSizes.add(m[1]!)
+        for (const m of bodyXml(await readText(before.zip, s.path)).matchAll(/<a:rPr[^>]* sz="(\d+)"/g)) oldSizes.add(m[1]!)
       }
       for (const s of after.slides.slice(section.start - 1, section.end)) {
-        for (const m of (await readText(after.zip, s.path)).matchAll(/<a:rPr[^>]* sz="(\d+)"/g)) {
+        for (const m of bodyXml(await readText(after.zip, s.path)).matchAll(/<a:rPr[^>]* sz="(\d+)"/g)) {
           expect(oldSizes.has(m[1]!), `slide ${s.number} sz=${m[1]}`).toBe(true)
         }
       }
