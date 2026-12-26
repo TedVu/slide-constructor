@@ -149,6 +149,21 @@ describe('buildSong (synthetic)', () => {
     ])
   })
 
+  it('reads unmarked lines before verse 1 of a numbered song as the chorus (Loài Người Ơi)', () => {
+    const song = buildSong([
+      ...header,
+      ...rows([
+        [800, 'Loài@70 người@100 ơi!@150'],
+        [700, 'than.@70 Nào@100 Si@150'],
+        [600, 'Be@90 lem@121 -@123 năm@160 ấy.@200'],
+        [597, '1.@60'],
+        [583, 'Ta@90 theo@120 sao@160 sáng.@200'],
+        [580, '2.@60'],
+      ]),
+    ])
+    expect(texts(song)).toEqual(['ĐK: Loài người ơi! than. Nào Si', '1: Be-lem năm ấy.', '2: Ta theo sao sáng.'])
+  })
+
   it('attaches punctuation-only items to the previous word', () => {
     const song = buildSong([...header, ...rows([[700, '1.@50 Một@70 ,@95 hai@120 !@140']])])
     expect(texts(song)).toEqual(['1: Một, hai!'])

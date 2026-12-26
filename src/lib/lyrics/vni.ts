@@ -100,7 +100,8 @@ const VISCII_HIGH =
 export function decodeViscii(text: string): string {
   let out = ''
   for (const ch of text) {
-    const code = ch.charCodeAt(0)
+    // pdf.js reads byte 0xB5 (µ, micro sign) as the Greek μ (U+03BC): `chuμc` = `chuộc`.
+    const code = ch === 'μ' ? 0xb5 : ch.charCodeAt(0)
     out += code >= 0x80 && code <= 0xff ? (VISCII_HIGH[code - 0x80] ?? ch) : ch
   }
   return out.normalize('NFC')
@@ -110,8 +111,13 @@ export function decodeViscii(text: string): string {
  * True when text looks VISCII-encoded: a lowercase letter followed by an uppercase Latin-1
  * letter or a Latin-1 symbol (`NhÕc`, `L¶i`, `HuÏnh`) never happens in real Unicode Vietnamese,
  * and VNI puts its lowercase marks after lowercase vowels instead.
+ *
+ * A lowercase letter followed by a Latin-1 symbol (0xA1–0xBF: `ngß¶i`, `½i`, `l¥m`) is VISCII
+ * on its own: VNI never uses those bytes, and VISCII lyrics do have VNI-looking vowel pairs
+ * (`Loài`, Loài Người Ơi).
  */
 export function looksLikeViscii(text: string): boolean {
+  if (/\p{Ll}[¡-¿μ]/u.test(text)) return true
   return /\p{Ll}[ -¿À-Þ]/u.test(text) && !/[aeouy][ùøûõïâêáàåãäéèúüë]/u.test(text)
 }
 

@@ -38,8 +38,13 @@ const isEmptySlot = (slide: SlideInfo): boolean =>
  * `Vui lên sion–LM. Thành tâm`, `Trông đợi`.
  */
 function songTitle(slide: SlideInfo): { title: string; author: string } | undefined {
+  return startsSection(slide) ? header(slide) : undefined
+}
+
+/** Title and author of a slide that could open a song: a title with letters that isn't a prayer. */
+function header(slide: SlideInfo): { title: string; author: string } | undefined {
   const text = clean(slide.title)
-  if (text === '' || PRAYER.test(text) || !startsSection(slide) || !/\p{L}/u.test(text)) return undefined
+  if (text === '' || PRAYER.test(text) || !/\p{L}/u.test(text)) return undefined
   const match = TITLE_AUTHOR.exec(text)
   if (!match) return { title: text, author: '' }
   const [, title = '', author = ''] = match
@@ -59,6 +64,21 @@ function continues(slides: SlideInfo[], i: number): boolean {
 }
 
 /**
+ * A song printed without verse numbers or ĐK (`Loài người ơi`, Thánh Gia deck): a title slide
+ * that isn't a prayer, then untitled slides with text, where the same text appears on two of
+ * these slides (the chorus is sung again). Readings and prayers never repeat a whole slide.
+ * Returns the song's last slide, or undefined.
+ */
+function unmarkedSongEnd(slides: SlideInfo[], i: number): SlideInfo | undefined {
+  const first = slides[i]
+  if (!first || startsSection(first) || clean(first.body) === '' || !header(first)) return undefined
+  let end = i
+  while (clean(slides[end + 1]?.title) === '' && clean(slides[end + 1]?.body) !== '' && slides[end + 1]) end++
+  const bodies = slides.slice(i, end + 1).map((s) => clean(s.body))
+  return new Set(bodies).size < bodies.length ? slides[end] : undefined
+}
+
+/**
  * Find the song sections: a title slide `TÊN BÀI –TÁC GIẢ` whose body starts with a verse or
  * ĐK, followed by every slide whose body starts with a verse number or ĐK (and that is not the
  * title slide of another song), plus continuation slides of a section that was split.
@@ -71,8 +91,14 @@ export function findSongSections(slides: SlideInfo[]): SongSectionRange[] {
       sections.push({ start: first.number, end: first.number, title: clean(first.title), author: '' })
       continue
     }
-    const header = first && songTitle(first)
-    if (!first || !header) continue
+    const unmarked = first && unmarkedSongEnd(slides, i)
+    if (first && unmarked !== undefined) {
+      sections.push({ start: first.number, end: unmarked.number, ...header(first)! })
+      i = unmarked.number - 1
+      continue
+    }
+    const titled = first && songTitle(first)
+    if (!first || !titled) continue
     let last = first
     while (i + 1 < slides.length) {
       const next = slides[i + 1]
@@ -81,7 +107,7 @@ export function findSongSections(slides: SlideInfo[]): SongSectionRange[] {
       last = next
       i++
     }
-    sections.push({ start: first.number, end: last.number, ...header })
+    sections.push({ start: first.number, end: last.number, ...titled })
   }
   return sections
 }

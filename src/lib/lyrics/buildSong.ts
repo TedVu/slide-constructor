@@ -37,6 +37,12 @@ export function buildSong(items: ClassifiedItem[]): Song {
   const chorusSystems: Array<System<Item>> = []
   let inChorus = false
   let chorusFirst: boolean | undefined
+  // Numbered verses, no ĐK, and two or more lines of music before verse 1: those lines are the
+  // chorus (Loài Người Ơi). A single line there is an intro sung in every verse.
+  const leadLines = systems.findIndex(hasVerseMarker)
+  const unmarkedChorus =
+    numbered && !systems.some((s) => findChorusMarker(s)) && leadLines >= 2 && systems.slice(0, leadLines).every((s) => s.length === 1)
+  let seenVerse = false
 
   /**
    * Add a chorus part. A song that opens with ĐK and has no verse numbers prints its verses
@@ -76,6 +82,13 @@ export function buildSong(items: ClassifiedItem[]): Song {
     }
 
     const marker = findChorusMarker(system)
+    if (!marker && unmarkedChorus && !seenVerse && system.length === 1 && !hasVerseMarker(system)) {
+      // Numbered verses but no ĐK: lines printed once before verse 1 are the chorus (Loài Người Ơi).
+      chorusFirst ??= true
+      chorusSystems.push(system)
+      continue
+    }
+    if (hasVerseMarker(system)) seenVerse = true
     if (!marker) {
       chorusFirst ??= false
       addVerseSystem(system, verses)
@@ -222,6 +235,22 @@ function isItalic(row: Row<Item> | undefined): boolean {
   return !!row && row.items.length > 0 && row.items.every((i) => i.italic)
 }
 
+/**
+ * A syllable hyphen printed at the start of the next syllable sorts after it (`Be lem -` at
+ * x 90/121/123, Loài Người Ơi): put it back between the two syllables.
+ */
+function hyphensInPlace(items: Item[]): Item[] {
+  const out = [...items]
+  for (let k = 1; k < out.length; k++) {
+    const [prev, cur] = [out[k - 1]!, out[k]!]
+    if (cur.str.trim() === '-' && prev.str.trim() !== '-' && Math.abs(cur.x - prev.x) < cur.size * 0.3) {
+      out[k - 1] = cur
+      out[k] = prev
+    }
+  }
+  return out
+}
+
 /** Clean markers, ellipses and underscores; join words; attach punctuation to the word before. */
 function joinTokens(items: Item[]): string {
   const words: string[] = []
@@ -230,7 +259,7 @@ function joinTokens(items: Item[]): string {
     if (inEcho && words.length > 0) words[words.length - 1] += ')'
     inEcho = false
   }
-  for (const item of items) {
+  for (const item of hyphensInPlace(items)) {
     if (!item.echo) closeEcho()
     const word = item.str
       .trim()

@@ -17,6 +17,25 @@ const slides = (specs: Array<[title?: string, body?: string]>): SlideInfo[] =>
   }))
 
 describe('findSongSections (synthetic)', () => {
+  it('finds a song with no verse numbers or ĐK when a slide repeats (Loài người ơi, Thánh Gia deck)', () => {
+    const found = findSongSections(
+      slides([
+        [undefined, ''], // separator
+        ['Loài người ơi', 'Loài người ơi! tới Be-lem'],
+        [undefined, 'Be-lem năm ấy ánh sao'],
+        ['', 'Loài người ơi! tới Be-lem'],
+        [undefined, 'Ta theo sao sáng'],
+        [undefined, ''], // separator
+        ['PHỤNG VỤ LỜI CHÚA', 'BÀI ĐỌC 1'], // nothing repeats: not a song
+        [undefined, 'ĐÁP CA'],
+        [undefined, 'Lời Chúa'],
+        ['Mùa đông – Lm hoài đức', 'Mùa đông'], // repeats, but the block is cut by the next title
+        ['Mùa đông', 'Mùa đông'],
+      ]),
+    )
+    expect(found).toEqual([{ start: 2, end: 5, title: 'Loài người ơi', author: '' }])
+  })
+
   it('finds empty song slots named after the Mass part (blank template deck)', () => {
     const found = findSongSections(
       slides([

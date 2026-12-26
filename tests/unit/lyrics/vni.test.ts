@@ -106,4 +106,14 @@ describe('VISCII (composer credit font)', () => {
     expect(looksLikeViscii('Lễ Dâng Mùa Vọng')).toBe(false)
     expect(looksLikeViscii('TRÔØI CAO')).toBe(false)
   })
+
+  it('detects and decodes VISCII lyrics with vowel pairs like `oà` (Loài Người Ơi)', () => {
+    const lyrics = 'Loài ngß¶i ½i! T¾i Be - lem kính th¶ Ngôi Hai Chúa cao sang cÑu dân ðang l¥m than ði®u'
+    expect(looksLikeViscii(lyrics)).toBe(true)
+    expect(decodeViscii(lyrics)).toBe('Loài người ơi! Tới Be - lem kính thờ Ngôi Hai Chúa cao sang cứu dân đang lầm than điệu')
+  })
+
+  it('reads the Greek mu pdf.js gives for byte 0xB5 as ộ', () => {
+    expect(decodeViscii('chuμc tμi')).toBe('chuộc tội')
+  })
 })
